@@ -85,21 +85,23 @@ export default function Session() {
 
   const sendFile = useCallback(async (f: File) => {
     if (!creds) return;
-    const saveOffline = async () => {
+    const saveForLater = async (browserIsOnline: boolean) => {
       try {
         await queueFile(creds, f);
-        setMsg(`${f.name} saved on this device. It will upload when you are online.`);
+        setMsg(browserIsOnline
+          ? `${f.name} could not reach the upload server. It is saved on this device; retry the upload below.`
+          : `${f.name} saved on this device. It will upload when you are online.`);
         await refreshOutbox(); await requestOutboxSync();
       } catch { setMsg(`Could not save ${f.name} for offline sending.`); }
     };
-    if (!navigator.onLine) return saveOffline();
+    if (!navigator.onLine) return saveForLater(false);
     setMsg('');
     setFileProgress({ name: f.name, value: 0 });
     try {
       const r = await uploadFile(creds, f, (value) => setFileProgress({ name: f.name, value }));
       if (!r.ok) { setMsg((await r.json()).error); return; }
       setMsg(''); void poll();
-    } catch { await saveOffline(); }
+    } catch { await saveForLater(navigator.onLine); }
     finally { setFileProgress(null); }
   }, [creds, poll, refreshOutbox]);
 
@@ -107,6 +109,34 @@ export default function Session() {
     await retryQueued(id);
     await refreshOutbox();
     await requestOutboxSync();
+  }
+
+  async function downloadFile(item: State['items'][number]) {
+    if (!creds) return;
+    const newTab = window.open('about:blank', '_blank');
+    if (newTab) newTab.opener = null;
+    try {
+      const response = await call(creds, `/items/${encodeURIComponent(item.id)}/download`);
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        setMsg(result.error ?? 'Could not download this file.');
+        newTab?.close();
+        return;
+      }
+      const objectUrl = URL.createObjectURL(await response.blob());
+      if (newTab) newTab.location.href = objectUrl;
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = item.fileName ?? 'download';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      setMsg(newTab ? '' : 'Download started. Allow pop-ups to open the file in a new tab too.');
+    } catch {
+      newTab?.close();
+      setMsg('Could not download this file. Check your connection and try again.');
+    }
   }
 
   async function removeOutboxItem(id: string) {
@@ -198,9 +228,11 @@ export default function Session() {
         {outbox.map((item) => <div className="item" key={item.id}>
           <div className="t">
             <strong>{item.kind === 'file' ? item.fileName : 'Text message'}</strong>
-            <div className="muted">{item.status === 'failed' ? item.error : 'Saved on this device; waiting for a connection.'}</div>
+            <div className="muted">{item.status === 'failed'
+              ? item.error
+              : online ? 'Saved locally; upload is not yet confirmed.' : 'Saved on this device; waiting for a connection.'}</div>
           </div>
-          {item.status === 'failed' && <button onClick={() => retryOutboxItem(item.id)}>Retry</button>}
+          <button disabled={!online} onClick={() => retryOutboxItem(item.id)}>Retry upload</button>
           <button onClick={() => removeOutboxItem(item.id)} aria-label="Remove queued item">Remove</button>
         </div>)}
       </div>}
@@ -209,7 +241,7 @@ export default function Session() {
           <div className="t"><strong>{it.kind === 'file' ? it.fileName : it.from === state.you ? 'Text you sent' : 'Text received'}</strong>
             <div className="muted">{it.kind === 'file' ? `${size(it.fileSize)}, ${it.from === state.you ? 'sent' : 'received'}` : it.text}</div></div>
           {it.kind === 'file'
-            ? <a className="btn" href={it.fileUrl ?? '#'} download={it.fileName ?? undefined} target="_blank" rel="noreferrer">Download</a>
+            ? <button className="btn" onClick={() => void downloadFile(it)}>Download</button>
             : <button onClick={() => navigator.clipboard.writeText(it.text ?? '')}>Copy</button>}
         </div>
       ))}

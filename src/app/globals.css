@@ -29,4 +29,9 @@ label{font-weight:600;font-size:15px}
 .hero p{font-size:20px;line-height:1.5;color:#E5E7EB;max-width:520px}
 .hero a{color:#fff}
 .hero .btn{background:#fff;color:var(--dark);border:0;height:56px;padding:0 32px}
+.install-control{position:fixed;right:24px;bottom:24px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.install-button{height:48px;border:0;border-radius:24px;background:#fff;color:var(--dark);box-shadow:0 8px 24px #0005}
+.install-help{position:relative;width:min(320px,calc(100vw - 48px));padding:18px 42px 18px 18px;border-radius:8px;background:#fff;color:var(--ink);box-shadow:0 8px 24px #0005;font-size:14px;line-height:1.5}
+.install-help p{margin-top:6px;color:var(--mute)}
+.install-help-close{position:absolute;top:6px;right:6px;width:32px;height:32px;padding:0;border:0}
 @media(max-width:700px){.hero{padding:24px}}

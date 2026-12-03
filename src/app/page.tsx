@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import InstallButton from './install-button';
 
 export default function Landing() {
   return (
@@ -26,6 +27,7 @@ export default function Landing() {
       <div className="row" style={{ gap: 24, fontSize: 14 }}>
         <Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link>
       </div>
+      <InstallButton />
     </div>
   );
 }
