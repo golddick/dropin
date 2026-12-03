@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
-import { call, clearCreds, getName, joinSession, loadCreds, saveCreds, setName, type Creds, type State } from '../../../lib/client';
+import { call, clearCreds, getName, joinSession, loadCreds, saveCreds, setName, uploadFile, type Creds, type State } from '../../../lib/client';
+import { listOutbox, queueFile, queueText, removeQueued, requestOutboxSync, retryQueued, type OutboxSummary } from '../../../lib/offline-queue';
 
 const fmt = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const size = (n: number | null) => (n == null ? '' : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
@@ -20,34 +21,98 @@ export default function Session() {
   const [msg, setMsg] = useState('');
   const [over, setOver] = useState(false);
   const [qr, setQr] = useState('');
+  const [online, setOnline] = useState(true);
+  const [outbox, setOutbox] = useState<OutboxSummary[]>([]);
+  const [fileProgress, setFileProgress] = useState<{ name: string; value: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setCreds(loadCreds(code)); setN(getName()); setReady(true); }, [code]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => { QRCode.toDataURL(`${location.origin}/s/${code}`, { margin: 1, width: 220 }).then(setQr); }, [code]);
 
+  const refreshOutbox = useCallback(async () => {
+    if (!creds) return setOutbox([]);
+    try { setOutbox(await listOutbox(creds.code)); } catch { setOutbox([]); }
+  }, [creds]);
+  useEffect(() => {
+    const updateOnline = () => {
+      setOnline(navigator.onLine);
+      if (navigator.onLine) void requestOutboxSync();
+    };
+    updateOnline();
+    window.addEventListener('online', updateOnline);
+    window.addEventListener('offline', updateOnline);
+    return () => {
+      window.removeEventListener('online', updateOnline);
+      window.removeEventListener('offline', updateOnline);
+    };
+  }, []);
+  useEffect(() => { void refreshOutbox(); }, [refreshOutbox]);
   const poll = useCallback(async () => {
     if (!creds) return;
-    const r = await call(creds, '/items');
-    if (r.status === 404 || r.status === 410) return setEnded(true);
-    if (r.status === 401) { clearCreds(code); return setCreds(null); }
-    if (r.ok) setState(await r.json());
+    try {
+      const r = await call(creds, '/items');
+      if (r.status === 404 || r.status === 410) return setEnded(true);
+      if (r.status === 401) { clearCreds(code); return setCreds(null); }
+      if (r.ok) setState(await r.json());
+    } catch { /* Keep the last server state visible while offline. */ }
   }, [creds, code]);
   useEffect(() => { if (!creds) return; poll(); const t = setInterval(poll, 2000); return () => clearInterval(t); }, [creds, poll]);
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'OUTBOX_UPDATED') { void refreshOutbox(); void poll(); }
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, [poll, refreshOutbox]);
 
   const sendText = useCallback(async (t: string) => {
     if (!creds || !t.trim()) return;
-    const r = await call(creds, '/items', { method: 'POST', body: JSON.stringify({ text: t }) });
-    setMsg(r.ok ? '' : (await r.json()).error); setText(''); poll();
-  }, [creds, poll]);
+    const saveOffline = async () => {
+      try {
+        await queueText(creds, t);
+        setText(''); setMsg('Text saved on this device. It will send when you are online.');
+        await refreshOutbox(); await requestOutboxSync();
+      } catch { setMsg('Could not save this text for offline sending.'); }
+    };
+    if (!navigator.onLine) return saveOffline();
+    try {
+      const r = await call(creds, '/items', { method: 'POST', body: JSON.stringify({ text: t }) });
+      if (!r.ok) return setMsg((await r.json()).error);
+      setMsg(''); setText(''); void poll();
+    } catch { await saveOffline(); }
+  }, [creds, poll, refreshOutbox]);
 
   const sendFile = useCallback(async (f: File) => {
     if (!creds) return;
-    setMsg(`Sending ${f.name}...`);
-    const fd = new FormData(); fd.append('file', f);
-    const r = await call(creds, '/files', { method: 'POST', body: fd });
-    setMsg(r.ok ? '' : (await r.json()).error); poll();
-  }, [creds, poll]);
+    const saveOffline = async () => {
+      try {
+        await queueFile(creds, f);
+        setMsg(`${f.name} saved on this device. It will upload when you are online.`);
+        await refreshOutbox(); await requestOutboxSync();
+      } catch { setMsg(`Could not save ${f.name} for offline sending.`); }
+    };
+    if (!navigator.onLine) return saveOffline();
+    setMsg('');
+    setFileProgress({ name: f.name, value: 0 });
+    try {
+      const r = await uploadFile(creds, f, (value) => setFileProgress({ name: f.name, value }));
+      if (!r.ok) { setMsg((await r.json()).error); return; }
+      setMsg(''); void poll();
+    } catch { await saveOffline(); }
+    finally { setFileProgress(null); }
+  }, [creds, poll, refreshOutbox]);
+
+  async function retryOutboxItem(id: string) {
+    await retryQueued(id);
+    await refreshOutbox();
+    await requestOutboxSync();
+  }
+
+  async function removeOutboxItem(id: string) {
+    await removeQueued(id);
+    await refreshOutbox();
+  }
 
   const sendClipboard = async () => {
     try { await sendText(await navigator.clipboard.readText()); }
@@ -93,6 +158,7 @@ export default function Session() {
           <p className="muted">Code {code}</p></div>
         <p className="muted">Ends in <strong style={{ color: 'var(--ink)' }}>{fmt(left)}</strong></p>
       </div>
+      {!online && <p className="err" role="status">Offline. Text and files you send will wait on this device until you reconnect.</p>}
       {!paired && (
         <div className="card" style={{ alignItems: 'center' }}>
           {qr && <img src={qr} width={220} height={220} alt="QR code to join this session" />}
@@ -112,6 +178,14 @@ export default function Session() {
             <button className="primary" onClick={sendClipboard}>Send clipboard</button>
           </div>
         </div>
+        {fileProgress && <div aria-live="polite">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span>Sending {fileProgress.name}</span><span>{fileProgress.value}%</span>
+          </div>
+          <div className="bar" role="progressbar" aria-label={`Sending ${fileProgress.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={fileProgress.value}>
+            <div style={{ width: `${fileProgress.value}%` }} />
+          </div>
+        </div>}
         <div className="card">
           <label htmlFor="t">Send text</label>
           <textarea id="t" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
@@ -119,6 +193,17 @@ export default function Session() {
         </div>
       </>)}
       {msg && <p className="err" role="alert">{msg}</p>}
+      {outbox.length > 0 && <div className="card" aria-live="polite">
+        <strong>Waiting to send ({outbox.length})</strong>
+        {outbox.map((item) => <div className="item" key={item.id}>
+          <div className="t">
+            <strong>{item.kind === 'file' ? item.fileName : 'Text message'}</strong>
+            <div className="muted">{item.status === 'failed' ? item.error : 'Saved on this device; waiting for a connection.'}</div>
+          </div>
+          {item.status === 'failed' && <button onClick={() => retryOutboxItem(item.id)}>Retry</button>}
+          <button onClick={() => removeOutboxItem(item.id)} aria-label="Remove queued item">Remove</button>
+        </div>)}
+      </div>}
       {state?.items.slice().reverse().map((it) => (
         <div className="item" key={it.id}>
           <div className="t"><strong>{it.kind === 'file' ? it.fileName : it.from === state.you ? 'Text you sent' : 'Text received'}</strong>

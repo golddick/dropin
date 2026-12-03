@@ -8,7 +8,7 @@ export async function uploadToDropaphi(file: { name: string; type: string; bytes
       name: file.name,
       type: file.type,
       data: file.bytes.toString('base64'),
-      metadata: { visibility: process.env.DROPAPHI_VISIBILITY ?? 'PUBLIC', folder: 'droplink' },
+      metadata: { visibility: process.env.DROPAPHI_VISIBILITY ?? 'PUBLIC' },
     }),
   });
   if (!res.ok) throw new Error(`DropAphi upload failed (${res.status})`);

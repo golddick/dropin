@@ -17,6 +17,7 @@ label{font-weight:600;font-size:15px}
 .drop{border:2px dashed var(--red);border-radius:20px;background:#fff;padding:28px;text-align:center}
 .drop.over{background:#FEF2F2}
 .bar{height:6px;border-radius:3px;background:var(--line)}.bar>div{height:6px;border-radius:3px;background:var(--red)}
+.bar{overflow:hidden}
 .item{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .item .t{min-width:0;overflow-wrap:anywhere}
 .big{font-size:30px;font-weight:700}
