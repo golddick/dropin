@@ -29,5 +29,5 @@ export async function deleteFromDropaphi(id: string): Promise<boolean | null> {
     method: 'DELETE',
     headers: { 'DROP-API-Key': process.env.DROPAPHI_API_KEY! },
   });
-  return res.ok;
+  return res.ok || res.status === 404;
 }

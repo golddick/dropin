@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
-import { call, clearCreds, getName, joinSession, loadCreds, saveCreds, setName, uploadFile, type Creds, type State } from '../../../lib/client';
+import { call, clearCreds, joinSession, loadCreds, saveCreds, uploadFile, type Creds, type State } from '../../../lib/client';
 import { listOutbox, queueFile, queueText, removeQueued, requestOutboxSync, retryQueued, type OutboxSummary } from '../../../lib/offline-queue';
 
 const fmt = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
@@ -26,7 +26,7 @@ export default function Session() {
   const [fileProgress, setFileProgress] = useState<{ name: string; value: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { setCreds(loadCreds(code)); setN(getName()); setReady(true); }, [code]);
+  useEffect(() => { setCreds(loadCreds(code)); setN('This device'); setReady(true); }, [code]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => { QRCode.toDataURL(`${location.origin}/s/${code}`, { margin: 1, width: 220 }).then(setQr); }, [code]);
 
@@ -159,7 +159,7 @@ export default function Session() {
   }, [sendFile, sendText]);
 
   async function join() {
-    try { setName(name); const c = await joinSession(code, name); saveCreds(c); setCreds(c); setMsg(''); }
+    try { const c = await joinSession(code, name.trim() || 'This device'); saveCreds(c); setCreds(c); setMsg(''); }
     catch (e) { setMsg((e as Error).message); }
   }
 
@@ -171,7 +171,7 @@ export default function Session() {
   );
   if (!creds) return (
     <main className="wrap"><h1>Join {code}</h1>
-      <div className="card"><label htmlFor="n">This device name</label>
+      <div className="card"><label htmlFor="n">Name for this session (optional)</label>
         <input id="n" value={name} onChange={(e) => setN(e.target.value)} placeholder="Office PC" />
         <button className="primary" onClick={join}>Join session</button>
         {msg && <p className="err" role="alert">{msg}</p>}</div></main>

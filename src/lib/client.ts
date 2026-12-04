@@ -5,23 +5,27 @@ export type Item = {
 };
 export type State = { expiresAt: string; you: string; devices: { id: string; name: string }[]; items: Item[] };
 
-const key = (code: string) => `droplink:${code}`;
+const key = (code: string) => `dropin:${code}`;
 export const loadCreds = (code: string): Creds | null => {
-  try { return JSON.parse(localStorage.getItem(key(code)) ?? 'null'); } catch { return null; }
+  try {
+    const storageKey = key(code);
+    const legacyKey = `droplink:${code}`;
+    const saved = localStorage.getItem(storageKey) ?? localStorage.getItem(legacyKey);
+    if (!saved) return null;
+    const creds = JSON.parse(saved);
+    localStorage.setItem(storageKey, saved);
+    localStorage.removeItem(legacyKey);
+    return creds;
+  } catch { return null; }
 };
-export const saveCreds = (c: Creds) => localStorage.setItem(key(c.code), JSON.stringify(c));
-export const clearCreds = (code: string) => localStorage.removeItem(key(code));
-export const getName = () => {
-  const saved = localStorage.getItem('droplink:name');
-  if (saved) return saved;
-  const value = new Uint16Array(1);
-  crypto.getRandomValues(value);
-  const generated = `Device-${String(value[0] % 10_000).padStart(4, '0')}`;
-  localStorage.setItem('droplink:name', generated);
-  return generated;
+export const saveCreds = (c: Creds) => {
+  localStorage.setItem(key(c.code), JSON.stringify(c));
+  localStorage.removeItem(`droplink:${c.code}`);
 };
-export const setName = (n: string) => localStorage.setItem('droplink:name', n);
-
+export const clearCreds = (code: string) => {
+  localStorage.removeItem(key(code));
+  localStorage.removeItem(`droplink:${code}`);
+};
 export async function createSession(name: string): Promise<Creds> {
   const r = await fetch('/api/sessions', { method: 'POST', body: JSON.stringify({ name }) });
   const j = await r.json();

@@ -3,10 +3,14 @@ import './globals.css';
 import Register from './register';
 
 export const metadata: Metadata = {
-  title: 'DropLink',
+  title: 'dropin',
   description: 'Send anything to any device.',
   manifest: '/manifest.webmanifest',
-  icons: { icon: '/droplink-icon.svg', shortcut: '/droplink-icon.svg' },
+  icons: {
+    icon: '/dropin-icon.svg',
+    shortcut: '/dropin-icon.svg',
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
 };
 export const viewport: Viewport = { themeColor: '#C62828' };
 

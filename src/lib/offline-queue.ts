@@ -17,16 +17,64 @@ type OutboxRecord = {
 
 export type OutboxSummary = Pick<OutboxRecord, 'id' | 'kind' | 'fileName' | 'createdAt' | 'status' | 'error'>;
 
-const DB_NAME = 'droplink-offline';
+const DB_NAME = 'dropin-offline';
+const LEGACY_DB_NAME = 'droplink-offline';
 const STORE_NAME = 'outbox';
 
-function openDb() {
+function openDatabase(name: string) {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE_NAME)) {
+        request.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+}
+
+let dbMigration: Promise<void> | undefined;
+
+async function migrateLegacyDatabase() {
+  const legacyDb = await openDatabase(LEGACY_DB_NAME);
+  try {
+    const records = await new Promise<OutboxRecord[]>((resolve, reject) => {
+      const request = legacyDb.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAll();
+      request.onsuccess = () => resolve(request.result as OutboxRecord[]);
+      request.onerror = () => reject(request.error);
+    });
+    if (!records.length) return;
+
+    const db = await openDatabase(DB_NAME);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(STORE_NAME, 'readwrite');
+        const store = transaction.objectStore(STORE_NAME);
+        for (const record of records) store.put(record);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+      await new Promise<void>((resolve, reject) => {
+        const transaction = legacyDb.transaction(STORE_NAME, 'readwrite');
+        transaction.objectStore(STORE_NAME).clear();
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally {
+      db.close();
+    }
+  } finally {
+    legacyDb.close();
+  }
+}
+
+async function openDb() {
+  if (!dbMigration) dbMigration = migrateLegacyDatabase();
+  await dbMigration;
+  return openDatabase(DB_NAME);
 }
 
 function makeId() {
@@ -150,7 +198,7 @@ export async function requestOutboxSync() {
     const syncRegistration = registration as (ServiceWorkerRegistration & {
       sync?: { register: (tag: string) => Promise<void> };
     }) | undefined;
-    await syncRegistration?.sync?.register('droplink-outbox').catch(() => {});
+    await syncRegistration?.sync?.register('dropin-outbox').catch(() => {});
   } catch {
     await flushOutboxInPage();
   }

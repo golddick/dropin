@@ -9,17 +9,19 @@ type InstallPrompt = Event & {
 export default function InstallButton() {
   const [promptEvent, setPromptEvent] = useState<InstallPrompt | null>(null);
   const [installed, setInstalled] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [status, setStatus] = useState('');
 
   useEffect(() => {
     const onPrompt = (event: Event) => {
       event.preventDefault();
       setPromptEvent(event as InstallPrompt);
+      setStatus('');
     };
     const onInstalled = () => {
       setInstalled(true);
-      setShowHelp(false);
       setPromptEvent(null);
+      setStatus('');
     };
 
     if (window.matchMedia('(display-mode: standalone)').matches) setInstalled(true);
@@ -31,34 +33,39 @@ export default function InstallButton() {
     };
   }, []);
 
-  if (installed) return null;
-
   async function install() {
-    if (!promptEvent) {
-      setShowHelp(true);
-      return;
-    }
+    if (!promptEvent || installing) return;
     const currentPrompt = promptEvent;
-    setPromptEvent(null);
+    setInstalling(true);
+    setStatus('');
     try {
       await currentPrompt.prompt();
       const choice = await currentPrompt.userChoice;
       if (choice.outcome === 'accepted') setInstalled(true);
-      else setShowHelp(true);
+      else setStatus('Installation was cancelled.');
     } catch {
-      setShowHelp(true);
+      setStatus('Could not open the install prompt. Please try again later.');
+    } finally {
+      setInstalling(false);
+      setPromptEvent(null);
     }
+  }
+
+  if (installed) return null;
+
+  if (!promptEvent) {
+    if (!status) return null;
+    return (
+      <div className="install-control">
+        <p className="install-status" role="status">{status}</p>
+      </div>
+    );
   }
 
   return (
     <div className="install-control">
-      {showHelp && <div className="install-help" role="status">
-        <button className="install-help-close" onClick={() => setShowHelp(false)} aria-label="Close install instructions">×</button>
-        {/* <strong>Install</strong> */}
-        <p>On a PC, use the install icon in Chrome or Edge's address bar, or choose Install app from the browser menu. On iPhone or iPad, use Share, then Add to Home Screen.</p>
-      </div>}
-      <button className="install-button" onClick={install} aria-label="Install DropLink" aria-expanded={showHelp}>
-        <span aria-hidden="true">↓</span> Install 
+      <button className="install-button" onClick={install} disabled={installing} aria-label="Install dropin">
+        <span aria-hidden="true">↓</span> {installing ? 'Installing…' : 'Install'}
       </button>
     </div>
   );
