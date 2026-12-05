@@ -31,29 +31,33 @@ export default function LiveSessionActions({
     <div className="session-grid">
       <section className="card">
         <strong>Start a live session</strong>
-        <p className="muted">Pair instantly with another device using a QR code or session code.</p>
-        <label htmlFor="session-name">Name for this session (optional)</label>
-        <input id="session-name" value={startName} onChange={(event) => onStartNameChange(event.target.value)} placeholder="This device" />
-        <button className="primary" disabled={busy} onClick={onStart}>
-          {busy ? 'Starting…' : 'Start a live session'}
-        </button>
+        {/* <p className="muted">Pair instantly with another device using a QR code or session code.</p> */}
+        <label htmlFor="session-name">Name (optional)</label>
+        <div className="session-actions">
+          <input id="session-code" className="code" value={startName} placeholder="Name Session" onChange={(event) => onStartNameChange(event.target.value)} />
+          <button className="primary" disabled={busy} onClick={onStart}>
+            {busy ? 'Starting…' : 'Start'}
+          </button>
+        </div>
       </section>
       <section className="card">
         <strong>Join a session or send to an inbox</strong>
-        <p className="muted">Enter a session code to join, or an inbox name to send a file or message.</p>
+        {/* <p className="muted">Enter a session code to join, or an inbox name to send a file or message.</p> */}
         <label htmlFor="session-code">Session code or inbox name</label>
-        <input id="session-code" className="code" value={code} onChange={(event) => onCodeChange(event.target.value)} placeholder="tiger-blue-42 or mac" />
-        <details className="join-name">
-          <summary>Name for this session (optional)</summary>
+        <div className="session-actions">
+          <input id="session-code" className="code" value={code} onChange={(event) => onCodeChange(event.target.value)} placeholder="tiger-blue-42 or mac" />
+        {/* <details className="join-name">
+          <summary>Name (optional)</summary>
           <input id="join-name" value={joinName} onChange={(event) => onJoinNameChange(event.target.value)} placeholder="This device" />
-        </details>
+        </details> */}
         <div className="destination-actions">
           <button disabled={busy || inboxLookupBusy || !code.trim()} onClick={onJoin}>
-            {busy ? 'Joining…' : 'Join live session'}
+            {busy ? 'Joining…' : 'Join '}
           </button>
           <button className="primary" disabled={busy || inboxLookupBusy || !code.trim()} onClick={onFindInbox}>
-            {inboxLookupBusy ? 'Finding inbox…' : 'Find inbox'}
+            {inboxLookupBusy ? 'Finding…' : 'Find inbox'}
           </button>
+        </div>
         </div>
       </section>
       {error && <p className="err session-error" role="alert">{error}</p>}

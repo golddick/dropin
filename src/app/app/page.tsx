@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSession, joinSession, saveCreds } from '../../lib/client';
+import { useAppTab } from './components/AppShell';
 import {
   clearInboxCredentials,
   inboxRequest,
@@ -11,13 +12,13 @@ import {
   type InboxInfo,
   type InboxItem,
 } from '../../lib/inbox-client';
-import HomeTabs from './components/HomeTabs';
 import InboxDashboard from './components/InboxDashboard';
 import InboxSetup from './components/InboxSetup';
 import LiveSessionActions from './components/LiveSessionActions';
 
 export default function Home() {
   const router = useRouter();
+  const { tab, setTab } = useAppTab();
   const [startName, setStartName] = useState('This device');
   const [joinName, setJoinName] = useState('This device');
   const [code, setCode] = useState('');
@@ -30,7 +31,6 @@ export default function Home() {
   const [inboxError, setInboxError] = useState('');
   const [inboxBusy, setInboxBusy] = useState(false);
   const [ownerReady, setOwnerReady] = useState(false);
-  const [tab, setTab] = useState<'live' | 'inbox'>('live');
   const [recoveryKey, setRecoveryKey] = useState('');
 
   const refreshInbox = useCallback(async (credentials: InboxCredentials) => {
@@ -55,7 +55,7 @@ export default function Home() {
       const items = await itemsResponse.json() as InboxItem[];
       setInboxInfo(info);
       setInboxItems(items);
-      setOwner((current) => current ? { ...current, name: info.name } : current);
+      setOwner((current) => current && current.name !== info.name ? { ...current, name: info.name } : current);
       setInboxError('');
     } catch (error) {
       setInboxError((error as Error).message);
@@ -74,6 +74,10 @@ export default function Home() {
     const timer = window.setInterval(() => { void refreshInbox(owner); }, 15_000);
     return () => window.clearInterval(timer);
   }, [owner, refreshInbox]);
+
+  useEffect(() => {
+    if (tab === 'inbox' && owner) void refreshInbox(owner);
+  }, [tab, owner, refreshInbox]);
 
   async function startSession() {
     await openSession(() => createSession(startName.trim() || 'This device'));
@@ -125,12 +129,6 @@ export default function Home() {
     setInboxError(storageWarning);
     setTab('inbox');
     void refreshInbox(credentials);
-  }
-
-  async function selectInboxTab() {
-    setTab('inbox');
-    if (!owner) return;
-    await refreshInbox(owner);
   }
 
   async function togglePaused() {
@@ -197,17 +195,6 @@ export default function Home() {
 
   return (
     <main className="wrap app-page">
-      <header className="app-topbar">
-        <div className="app-brand">
-          <img src="/dropin-icon.svg" alt="" width={32} height={32} />
-          <span>DropLink</span>
-        </div>
-        <HomeTabs
-          active={tab}
-          onSelectLive={() => setTab('live')}
-          onSelectInbox={() => void selectInboxTab()}
-        />
-      </header>
       {!(owner && tab === 'inbox') && <div className="app-intro">
         <h1>Send anything to any device.</h1>
         <p className="muted">Start a live session, join with a code, or claim an inbox that receives files while you are offline.</p>

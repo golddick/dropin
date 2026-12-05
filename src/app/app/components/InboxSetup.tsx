@@ -127,7 +127,7 @@ export default function InboxSetup({ onOwned }: Props) {
     <section className={`card inbox-setup-card ${mode !== 'closed' ? 'is-open' : ''}`}>
       <div className="inbox-setup-copy">
         <strong>Get my inbox</strong>
-        <p className="muted">Pick a name like <strong>mac</strong>. Anyone can then send you messages and files at <strong>/to/mac</strong>, even when you are not online. Optional.</p>
+        <p className="muted">Pick a name. Anyone can then send you messages and files, even when you are not online.</p>
       </div>
       {mode === 'closed' && <>
         <div className="inbox-setup-actions">
@@ -146,7 +146,7 @@ export default function InboxSetup({ onOwned }: Props) {
         />
         <p className="muted">Your name: <strong>{normalizeInboxName(nameInput) || '—'}</strong></p>
         {availabilityMessage && (
-          <p className={availability === 'unavailable' || availability === 'invalid' ? 'err' : 'muted'} role="status">
+          <p className={availability === 'unavailable' || availability === 'invalid' ? 'muted' : 'muted'} role="status">
             {availabilityMessage}
           </p>
         )}

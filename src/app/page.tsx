@@ -11,7 +11,7 @@ export default function Landing() {
         <div className="hero-copy">
           <h1>Drop it here. It lands there.</h1>
           <p>Send files, text and your clipboard between any phone and computer. No account needed.</p>
-          <div><Link className="btn" href="/app">Open dropin</Link></div>
+          <div><Link className="btn" href="/app">Open</Link></div>
         </div>
         <svg className="transfer-art" viewBox="0 0 680 420" role="img" aria-labelledby="transfer-title">
           <title id="transfer-title">Animated transfer from a computer to a phone</title>

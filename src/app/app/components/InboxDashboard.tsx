@@ -219,10 +219,7 @@ export default function InboxDashboard({
                 <button disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</button>
               </>}
           </section>
-          <section className="card inbox-side-card">
-            <h2>Good to know</h2>
-            <p className="muted">Messages and files are deleted after 24 hours. An inbox holds up to 50 items.</p>
-          </section>
+          
           {recoveryKey && <section className="card inbox-side-card recovery-key-card">
             <strong>Save your recovery key now</strong>
             <p className="err">This key is shown once. Save it somewhere secure; it is needed to reclaim your inbox on a new device.</p>

@@ -165,9 +165,15 @@ export default function Session() {
 
   if (!ready) return null;
   if (ended) return (
-    <main className="wrap"><h1>Session ended</h1>
+    <main className="wrap ">
+      
+      <div className="card" style={{ textAlign: 'center' }}>
+      <h1>Session ended</h1>
       <p className="muted">The code no longer works and the files were cleared.</p>
-      <button className="primary" onClick={() => router.push('/app')}>Start a new session</button></main>
+      <button className="primary" onClick={() => router.push('/app')}>Start a new session</button>
+      </div>
+
+    </main>
   );
   if (!creds) return (
     <main className="wrap"><h1>Join {code}</h1>
@@ -220,6 +226,7 @@ export default function Session() {
           <label htmlFor="t">Send text</label>
           <textarea id="t" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
           <button disabled={!text.trim()} onClick={() => sendText(text)}>Send text</button>
+        
         </div>
       </>)}
       {msg && <p className="err" role="alert">{msg}</p>}
